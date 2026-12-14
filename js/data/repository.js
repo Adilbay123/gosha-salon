@@ -10,8 +10,8 @@ export const repo = isDbConfigured() ? supabaseRepo : localRepo;
 let cache = null;
 export async function getCatalog(force = false) {
   if (!cache || force) {
-    const [services, masters, reviews] = await Promise.all([repo.getServices(), repo.getMasters(), repo.getReviews()]);
-    cache = { services, masters, reviews };
+    const [services, masters, reviews, branches] = await Promise.all([repo.getServices(), repo.getMasters(), repo.getReviews(), repo.getBranches()]);
+    cache = { services, masters, reviews, branches };
   }
   return cache;
 }

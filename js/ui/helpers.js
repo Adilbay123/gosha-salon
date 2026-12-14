@@ -83,8 +83,40 @@ export function initials(name) {
 }
 
 export function avatar(m, size = '') {
+  if (m.photo_url) return `<div class="avatar ${size} has-photo" style="--c:${esc(m.color)}"><img src="${esc(m.photo_url)}" alt="${esc(m.name)}" loading="lazy"></div>`;
   return `<div class="avatar ${size}" style="--c:${esc(m.color)}">${esc(initials(m.name))}</div>`;
 }
+
+/** Картинка услуги: загруженное фото или значок */
+export function serviceThumb(s, cls = 'service-icon') {
+  if (s?.photo_url) return `<div class="${cls} has-photo"><img src="${esc(s.photo_url)}" alt="" loading="lazy"></div>`;
+  return `<div class="${cls}">${esc(s?.icon || '✨')}</div>`;
+}
+
+/** Уменьшает фото перед загрузкой (до 800 px, JPEG) — быстрее на мобильном интернете */
+export function resizeImage(file, max = 800) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) { reject(new Error('not image')); return; }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+// ----- Роль: клиент или администратор -----
+const ROLE_KEY = 'gosha_role';
+export function getRole() { try { return localStorage.getItem(ROLE_KEY) || ''; } catch { return ''; } }
+export function setRole(r) { if (r) localStorage.setItem(ROLE_KEY, r); else localStorage.removeItem(ROLE_KEY); }
 
 export function stars(avg) {
   const full = Math.round(avg);
@@ -99,7 +131,7 @@ export function getClient() {
   try { return JSON.parse(localStorage.getItem(CLIENT_KEY)) || {}; } catch { return {}; }
 }
 export function setClient(data) { localStorage.setItem(CLIENT_KEY, JSON.stringify(data)); }
-export function clearClient() { localStorage.removeItem(CLIENT_KEY); }
+export function clearClient() { localStorage.removeItem(CLIENT_KEY); setRole(''); }
 
 export function getFavs() {
   try { return JSON.parse(localStorage.getItem(FAV_KEY)) || { services: [], masters: [] }; } catch { return { services: [], masters: [] }; }

@@ -28,6 +28,7 @@ export function validateBooking(b, today) {
   const e = {};
   if (!isValidName(b.name)) e.name = 'err_name';
   if (!normalizePhone(b.phone)) e.phone = 'err_phone';
+  if (!b.branchId) e.branch = 'err_branch';
   if (!b.serviceId) e.service = 'err_service';
   if (!b.masterId) e.master = 'err_master';
   if (!b.date || b.date < today || b.date > addDays(today, MAX_DAYS_AHEAD)) e.date = 'err_date';
@@ -66,5 +67,23 @@ export function validateMaster(m) {
   const x = Number(m.experience);
   if (!Number.isInteger(x) || x < 0 || x > 50) e.experience = 'err_experience';
   if (!Array.isArray(m.categories) || m.categories.length === 0) e.categories = 'err_categories';
+  if (!m.branch_id) e.branch_id = 'err_branch';
+  return e;
+}
+
+export function validateBranch(b) {
+  const e = {};
+  if (String(b.name_ky ?? '').trim().length < 3) e.name_ky = 'err_min3';
+  if (String(b.name_ru ?? '').trim().length < 3) e.name_ru = 'err_min3';
+  if (String(b.address_ky ?? '').trim().length < 5) e.address_ky = 'err_address';
+  if (String(b.address_ru ?? '').trim().length < 5) e.address_ru = 'err_address';
+  if (b.phone && !normalizePhone(b.phone)) e.phone = 'err_phone';
+  return e;
+}
+
+export function validateClient(c) {
+  const e = {};
+  if (!isValidName(c.name)) e.name = 'err_name';
+  if (!normalizePhone(c.phone)) e.phone = 'err_phone';
   return e;
 }

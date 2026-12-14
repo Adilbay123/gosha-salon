@@ -1,11 +1,11 @@
 // Экран 3 — Подробности услуги
 import { t, loc, fmtPrice } from '../i18n.js';
 import { getCatalog } from '../data/repository.js';
-import { esc, favButton } from '../ui/helpers.js';
+import { esc, favButton, serviceThumb } from '../ui/helpers.js';
 import { masterCard, pageHeader, emptyState } from '../ui/components.js';
 
 export async function render({ params }) {
-  const { services, masters, reviews } = await getCatalog();
+  const { services, masters, reviews, branches } = await getCatalog();
   const s = services.find((x) => x.id === Number(params.id));
   if (!s) return { html: pageHeader(t('not_found')) + emptyState('🤷', t('not_found')) };
   const team = masters.filter((m) => m.categories.includes(s.category));
@@ -14,7 +14,7 @@ export async function render({ params }) {
     html: `
     ${pageHeader(t('cat_' + s.category))}
     <div class="detail-hero">
-      <div class="detail-icon">${esc(s.icon)}</div>
+      ${serviceThumb(s, s.photo_url ? 'detail-photo' : 'detail-icon')}
       <h1 class="detail-title">${esc(loc(s, 'name'))}</h1>
       ${favButton('services', s.id)}
     </div>
@@ -24,7 +24,7 @@ export async function render({ params }) {
     </div>
     <p class="desc">${esc(loc(s, 'desc'))}</p>
     <h2 class="section-title">${t('masters_for_service')}</h2>
-    <div class="list">${team.map((m) => masterCard(m, reviews)).join('')}</div>
+    <div class="list">${team.map((m) => masterCard(m, reviews, branches)).join('')}</div>
     <div class="sticky-cta">
       <a class="btn btn-primary btn-block" href="#/book?service=${s.id}">${t('book_service')}</a>
     </div>`,

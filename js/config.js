@@ -10,12 +10,11 @@ export const CONFIG = {
 
   SALON: {
     name: 'GOSHA',
-    phone: '+996555000000',      // замените на настоящий номер салона
-    whatsapp: '996555000000',    // номер для WhatsApp без «+»
-    instagram: 'gosha.beauty',
-    map2gis: 'https://2gis.kg/bishkek/search/%D0%A7%D1%83%D0%B9%20100',
+    phone: '+996700119590',
+    whatsapp: '996700119590',    // номер для WhatsApp без «+»
+    instagram: 'goshamine_',
   },
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
 };
 
 export const isDbConfigured = () => Boolean(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);

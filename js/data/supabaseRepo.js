@@ -34,6 +34,16 @@ export const supabaseRepo = {
     if (!all) q = q.eq('active', true);
     return check(await q);
   },
+  async getBranches({ all = false } = {}) {
+    let q = (await sb()).from('branches').select('*').order('id');
+    if (!all) q = q.eq('active', true);
+    return check(await q);
+  },
+
+  async registerClient(name, phone) {
+    check(await (await sb()).rpc('register_client', { p_name: name.trim(), p_phone: phone }));
+  },
+
   async getMasters({ all = false } = {}) {
     let q = (await sb()).from('masters').select('*').order('id');
     if (!all) q = q.eq('active', true);
@@ -106,6 +116,27 @@ export const supabaseRepo = {
     const c = await sb();
     check(id ? await c.from('masters').update(row).eq('id', id) : await c.from('masters').insert(row));
   },
+  async saveBranch(b) {
+    const { id, ...row } = b;
+    const c = await sb();
+    check(id ? await c.from('branches').update(row).eq('id', id) : await c.from('branches').insert(row));
+  },
+  async deleteBranch(id) {
+    check(await (await sb()).from('branches').update({ active: false }).eq('id', id));
+  },
+  async getClients() {
+    return check(await (await sb()).from('clients').select('*').order('created_at', { ascending: false }).range(0, 9999));
+  },
+
+  /** Загружает фото в Supabase Storage (папка photos) и возвращает публичную ссылку */
+  async uploadPhoto(blob, folder = 'misc') {
+    const c = await sb();
+    const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const { error } = await c.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+    if (error) { const e = new Error(error.message); e.code = 'photo'; throw e; }
+    return c.storage.from('photos').getPublicUrl(path).data.publicUrl;
+  },
+
   async deleteMaster(id) {
     check(await (await sb()).from('masters').update({ active: false }).eq('id', id));
   },

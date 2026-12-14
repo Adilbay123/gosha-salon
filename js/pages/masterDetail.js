@@ -7,7 +7,7 @@ import { $, $$, esc, avatar, stars, favButton, showErrors, toast, errorText, get
 import { serviceCard, pageHeader, emptyState } from '../ui/components.js';
 
 export async function render({ params, rerender }) {
-  const { services, masters } = await getCatalog();
+  const { services, masters, branches } = await getCatalog();
   const m = masters.find((x) => x.id === Number(params.id));
   if (!m) return { html: pageHeader(t('not_found')) + emptyState('🤷', t('not_found')) };
   const reviews = await repo.getReviews(m.id);
@@ -22,6 +22,7 @@ export async function render({ params, rerender }) {
       ${avatar(m, 'xl')}
       <h1>${esc(m.name)}</h1>
       <div class="muted">${esc(loc(m, 'role'))}</div>
+      ${(() => { const br = branches.find((b) => b.id === Number(m.branch_id)); return br ? `<div class="small branch-tag">📍 ${esc(loc(br, 'name'))} — ${esc(loc(br, 'address'))}</div>` : ''; })()}
       <div class="row center-x gap small">
         <span>🏅 ${t('experience')}: <b>${m.experience} ${t('years')}</b></span>
         ${r.count ? `<span>${stars(r.avg)} <b>${r.avg}</b> (${r.count})</span>` : ''}

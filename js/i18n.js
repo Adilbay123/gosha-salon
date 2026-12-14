@@ -59,6 +59,17 @@ const dict = {
     err_slot_taken: 'Бул убакыт бош эмес болуп калды. Башка убакытты тандаңыз.',
     err_network: 'Байланыш катасы. Интернетти текшерип, кайра аракет кылыңыз.', err_generic: 'Ката кетти. Кайра аракет кылыңыз.',
     not_found: 'Барак табылган жок', go_home: 'Башкы бетке', loading: 'Жүктөлүүдө…', retry: 'Кайра аракет кылуу',
+
+    welcome_title: 'Кош келиңиз!', welcome_text: 'Кирүү ыкмасын тандаңыз', role_client: 'Кардар', role_admin: 'Администратор',
+    client_login_title: 'Телефон номери менен кирүү', client_login_hint: 'Атыңызды жана номериңизди жазыңыз — жазылууларыңыз ушул номерге сакталат.',
+    enter: 'Кирүү', logout_client: 'Чыгуу', hello: 'Саламатсызбы, {name}!',
+    branch: 'Филиал', branches: 'Филиалдар', our_branches: 'Биздин филиалдар', step_branch: 'Филиалды тандаңыз', all_branches: 'Бардык филиалдар',
+    tab_branches: 'Филиалдар', tab_clients: 'Кардарлар', branch_form: 'Филиал', address_ky: 'Дарек (кыргызча)', address_ru: 'Дарек (орусча)',
+    err_branch: 'Филиалды тандаңыз', err_address: 'Даректи толук жазыңыз', no_service_in_branch: 'Бул филиалда бул кызмат жок',
+    no_masters_branch: 'Бул филиалда азырынча чеберлер жок', on_map: '2GIS картасында',
+    photo: 'Сүрөт', upload_photo: 'Сүрөт жүктөө', change_photo: 'Сүрөттү алмаштыруу', remove_photo: 'Сүрөттү өчүрүү', uploading: 'Сүрөт жүктөлүүдө…',
+    photo_error: 'Сүрөттү жүктөө мүмкүн болгон жок', clients_total: 'Жалпы кардарлар', registered: 'Катталган', last_visit: 'Акыркы келүү',
+    search_client: 'Аты же номери боюнча издөө',
   },
   ru: {
     tagline: 'Салон красоты',
@@ -116,6 +127,17 @@ const dict = {
     err_slot_taken: 'Это время уже занято. Выберите другое.',
     err_network: 'Ошибка соединения. Проверьте интернет и попробуйте снова.', err_generic: 'Произошла ошибка. Попробуйте снова.',
     not_found: 'Страница не найдена', go_home: 'На главную', loading: 'Загрузка…', retry: 'Повторить',
+
+    welcome_title: 'Добро пожаловать!', welcome_text: 'Выберите, как войти', role_client: 'Клиент', role_admin: 'Администратор',
+    client_login_title: 'Вход по номеру телефона', client_login_hint: 'Введите имя и номер — ваши записи будут сохраняться на этот номер.',
+    enter: 'Войти', logout_client: 'Выйти', hello: 'Здравствуйте, {name}!',
+    branch: 'Филиал', branches: 'Филиалы', our_branches: 'Наши филиалы', step_branch: 'Выберите филиал', all_branches: 'Все филиалы',
+    tab_branches: 'Филиалы', tab_clients: 'Клиенты', branch_form: 'Филиал', address_ky: 'Адрес (кыргызский)', address_ru: 'Адрес (русский)',
+    err_branch: 'Выберите филиал', err_address: 'Введите адрес полностью', no_service_in_branch: 'В этом филиале нет этой услуги',
+    no_masters_branch: 'В этом филиале пока нет мастеров', on_map: 'На карте 2GIS',
+    photo: 'Фото', upload_photo: 'Загрузить фото', change_photo: 'Заменить фото', remove_photo: 'Удалить фото', uploading: 'Фото загружается…',
+    photo_error: 'Не удалось загрузить фото', clients_total: 'Всего клиентов', registered: 'Зарегистрирован', last_visit: 'Последний визит',
+    search_client: 'Поиск по имени или номеру',
   },
 };
 

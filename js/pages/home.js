@@ -6,12 +6,12 @@ import { CONFIG } from '../config.js';
 import { CATEGORIES } from '../logic/validation.js';
 import { toDateStr } from '../logic/dates.js';
 import { esc, avatar, getClient } from '../ui/helpers.js';
-import { serviceCard, CAT_ICONS } from '../ui/components.js';
+import { serviceCard, CAT_ICONS, branchCard } from '../ui/components.js';
 
 const POPULAR_IDS = [6, 1, 11, 9];
 
 export async function render() {
-  const { services, masters } = await getCatalog();
+  const { services, masters, branches } = await getCatalog();
   const lang = getLang();
 
   // Ближайшая запись клиента (если он уже записывался с этого телефона)
@@ -36,6 +36,7 @@ export async function render() {
       <div class="hero-deco" aria-hidden="true"></div>
       <div class="logo-big">GOSHA</div>
       <div class="hero-sub">${t('tagline')}</div>
+      ${client.name ? `<div class="hello">${esc(t('hello', { name: client.name }))}</div>` : ''}
       <h1 class="hero-title">${t('hero_title')}</h1>
       <p class="hero-text">${t('hero_text')}</p>
       <div class="row gap">
@@ -93,10 +94,13 @@ export async function render() {
         </a>`).join('')}
     </div>
 
+    <h2 class="section-title">${t('our_branches')}</h2>
+    <div class="list">${branches.map(branchCard).join('')}</div>
+
     <div class="quick-contacts">
       <a class="btn btn-light" href="tel:${CONFIG.SALON.phone}">📞 ${t('call')}</a>
       <a class="btn btn-light" href="https://wa.me/${CONFIG.SALON.whatsapp}" target="_blank" rel="noopener">💬 WhatsApp</a>
-      <a class="btn btn-light" href="${CONFIG.SALON.map2gis}" target="_blank" rel="noopener">📍 2GIS</a>
+      <a class="btn btn-light" href="https://instagram.com/${CONFIG.SALON.instagram}" target="_blank" rel="noopener">📷 Instagram</a>
     </div>`,
   };
 }

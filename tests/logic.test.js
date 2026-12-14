@@ -1,7 +1,7 @@
 // Модульные тесты бизнес-логики: node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePhone, validateBooking, validateReview, validateService, validateMaster, isValidName } from '../js/logic/validation.js';
+import { normalizePhone, validateBooking, validateReview, validateService, validateMaster, validateBranch, validateClient, isValidName } from '../js/logic/validation.js';
 import { freeSlots, isSlotFree } from '../js/logic/slots.js';
 import { computeAnalytics, loyalty, masterRating } from '../js/logic/analytics.js';
 import { addDays } from '../js/logic/dates.js';
@@ -27,16 +27,16 @@ test('имя: кириллица и латиница, 2–40 букв', () => {
 
 test('валидация записи: пустая форма даёт все ошибки', () => {
   const e = validateBooking({}, TODAY);
-  assert.deepEqual(Object.keys(e).sort(), ['date', 'master', 'name', 'phone', 'service', 'time']);
+  assert.deepEqual(Object.keys(e).sort(), ['branch', 'date', 'master', 'name', 'phone', 'service', 'time']);
 });
 
 test('валидация записи: корректные данные проходят', () => {
-  const e = validateBooking({ name: 'Айжан', phone: '0555123456', serviceId: 1, masterId: 1, date: TODAY, time: '10:00' }, TODAY);
+  const e = validateBooking({ name: 'Айжан', phone: '0555123456', branchId: 1, serviceId: 1, masterId: 1, date: TODAY, time: '10:00' }, TODAY);
   assert.deepEqual(e, {});
 });
 
 test('нельзя записаться в прошлое или дальше 30 дней', () => {
-  const base = { name: 'Айжан', phone: '0555123456', serviceId: 1, masterId: 1, time: '10:00' };
+  const base = { name: 'Айжан', phone: '0555123456', branchId: 1, serviceId: 1, masterId: 1, time: '10:00' };
   assert.ok(validateBooking({ ...base, date: addDays(TODAY, -1) }, TODAY).date);
   assert.ok(validateBooking({ ...base, date: addDays(TODAY, 31) }, TODAY).date);
   assert.ok(!validateBooking({ ...base, date: addDays(TODAY, 30) }, TODAY).date);
@@ -53,6 +53,8 @@ test('услуга и мастер: валидация админ-форм', () 
   const e = validateService({ category: 'x', name_ky: '', name_ru: 'ab', price: 50, duration: 45 });
   assert.deepEqual(Object.keys(e).sort(), ['category', 'duration', 'name_ky', 'name_ru', 'price']);
   assert.ok(validateMaster({ name: 'Айгерим', role_ky: 'Чебер', role_ru: 'Мастер', experience: 3, categories: [] }).categories);
+  assert.ok(validateMaster({ name: 'Айгерим', role_ky: 'Чебер', role_ru: 'Мастер', experience: 3, categories: ['hair'] }).branch_id);
+  assert.deepEqual(validateMaster({ name: 'Айгерим', role_ky: 'Чебер', role_ru: 'Мастер', experience: 3, categories: ['hair'], branch_id: 1 }), {});
 });
 
 test('свободные слоты: занятое время не предлагается', () => {
@@ -123,4 +125,20 @@ test('бонусная программа: каждый 5-й визит', () => 
 test('рейтинг мастера', () => {
   const r = masterRating([{ master_id: 1, rating: 5 }, { master_id: 1, rating: 4 }, { master_id: 2, rating: 1 }], 1);
   assert.deepEqual(r, { avg: 4.5, count: 2 });
+});
+
+test('филиал: название, адрес, телефон', () => {
+  assert.deepEqual(validateBranch({ name_ky: 'Борбор', name_ru: 'Центр', address_ky: 'Чүй пр., 100', address_ru: 'пр. Чуй, 100', phone: '0700119590' }), {});
+  const e = validateBranch({ name_ky: 'Б', name_ru: '', address_ky: '', address_ru: 'x', phone: '123' });
+  assert.deepEqual(Object.keys(e).sort(), ['address_ky', 'address_ru', 'name_ky', 'name_ru', 'phone']);
+});
+
+test('вход клиента: имя и номер', () => {
+  assert.deepEqual(validateClient({ name: 'Айгерим', phone: '0700 119 590' }), {});
+  assert.deepEqual(Object.keys(validateClient({ name: '', phone: '12' })).sort(), ['name', 'phone']);
+});
+
+test('демо-записи получают филиал мастера', () => {
+  const list = generateDemoBookings(TODAY);
+  assert.ok(list.every((b) => b.branch_id === 1 || b.branch_id === 2));
 });

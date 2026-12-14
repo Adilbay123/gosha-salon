@@ -1,49 +1,62 @@
-// Экран 6 — Онлайн-запись (форма с валидацией и выбором свободного времени)
+// Экран 6 — Онлайн-запись: филиал → услуга → мастер → дата и время → контакты
 import { t, loc, fmtPrice, fmtDate, fmtDateShort } from '../i18n.js';
 import { repo, getCatalog } from '../data/repository.js';
 import { CONFIG } from '../config.js';
 import { toDateStr, addDays } from '../logic/dates.js';
 import { freeSlots } from '../logic/slots.js';
 import { validateBooking, normalizePhone, MAX_DAYS_AHEAD } from '../logic/validation.js';
-import { $, $$, esc, showErrors, toast, errorText, getClient, setClient, downloadIcs } from '../ui/helpers.js';
+import { $, $$, esc, avatar, showErrors, toast, errorText, getClient, setClient, downloadIcs } from '../ui/helpers.js';
 import { pageHeader } from '../ui/components.js';
 
 export async function render({ query }) {
-  const { services, masters } = await getCatalog();
+  const { services, masters, branches } = await getCatalog();
   const client = getClient();
   const today = toDateStr();
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
 
+  const presetMaster = masters.find((m) => m.id === Number(query.master));
+  const hasBranch = (id) => branches.some((b) => b.id === Number(id));
   const state = {
+    branchId: hasBranch(query.branch) ? Number(query.branch)
+      : presetMaster && hasBranch(presetMaster.branch_id) ? Number(presetMaster.branch_id)
+      : hasBranch(client.branchId) ? Number(client.branchId)
+      : branches.length === 1 ? branches[0].id : '',
     serviceId: services.some((s) => s.id === Number(query.service)) ? Number(query.service) : '',
-    masterId: masters.some((m) => m.id === Number(query.master)) ? Number(query.master) : '',
+    masterId: presetMaster ? presetMaster.id : '',
     date: new Date().getHours() >= 19 ? addDays(today, 1) : today, // вечером сразу предлагаем завтра
     time: '',
   };
-  // если пришли со страницы мастера — показываем только его услуги
-  const presetMaster = masters.find((m) => m.id === state.masterId);
-  const serviceOptions = presetMaster ? services.filter((s) => presetMaster.categories.includes(s.category)) : services;
 
   const html = `
     ${pageHeader(t('booking_title'))}
     <form id="book-form" class="form" novalidate>
       <div class="card step">
-        <div class="step-head"><span class="step-num">1</span>${t('step_service')}</div>
-        <div class="field" data-field="service">
-          <select name="service" id="f-service" aria-label="${t('step_service')}">
-            <option value="">${t('choose')}</option>
-            ${serviceOptions.map((s) => `<option value="${s.id}" ${s.id === state.serviceId ? 'selected' : ''}>${esc(s.icon)} ${esc(loc(s, 'name'))} — ${fmtPrice(s.price)}</option>`).join('')}
-          </select>
+        <div class="step-head"><span class="step-num">1</span>${t('step_branch')}</div>
+        <div class="field" data-field="branch">
+          <div class="branch-pick">
+            ${branches.map((b) => `
+              <button type="button" class="bp ${b.id === state.branchId ? 'active' : ''}" data-branch="${b.id}">
+                <b>📍 ${esc(loc(b, 'name'))}</b><span class="xsmall muted">${esc(loc(b, 'address'))}</span>
+              </button>`).join('')}
+          </div>
         </div>
       </div>
 
       <div class="card step">
-        <div class="step-head"><span class="step-num">2</span>${t('step_master')}</div>
+        <div class="step-head"><span class="step-num">2</span>${t('step_service')}</div>
+        <div class="field" data-field="service">
+          <select name="service" id="f-service" aria-label="${t('step_service')}"></select>
+          <div class="muted small" id="f-service-note"></div>
+        </div>
+      </div>
+
+      <div class="card step">
+        <div class="step-head"><span class="step-num">3</span>${t('step_master')}</div>
         <div class="field" data-field="master"><div class="master-pick" id="f-masters"></div></div>
       </div>
 
       <div class="card step">
-        <div class="step-head"><span class="step-num">3</span>${t('step_datetime')}</div>
+        <div class="step-head"><span class="step-num">4</span>${t('step_datetime')}</div>
         <div class="field" data-field="date">
           <div class="h-scroll days" id="f-days">
             ${days.map((d) => `<button type="button" class="day ${d === state.date ? 'active' : ''}" data-date="${d}">
@@ -59,7 +72,7 @@ export async function render({ query }) {
       </div>
 
       <div class="card step">
-        <div class="step-head"><span class="step-num">4</span>${t('step_contacts')}</div>
+        <div class="step-head"><span class="step-num">5</span>${t('step_contacts')}</div>
         <div class="field" data-field="name">
           <label for="f-name">${t('your_name')}</label>
           <input id="f-name" name="name" autocomplete="given-name" maxlength="40" value="${esc(client.name || '')}">
@@ -83,18 +96,35 @@ export async function render({ query }) {
     mount(root) {
       const form = $('#book-form', root);
       const service = () => services.find((s) => s.id === Number(state.serviceId));
+      const branch = () => branches.find((b) => b.id === Number(state.branchId));
+      const branchMasters = () => masters.filter((m) => !state.branchId || Number(m.branch_id) === Number(state.branchId));
+
+      function drawServices() {
+        const cats = new Set(branchMasters().flatMap((m) => m.categories));
+        const list = services.filter((s) => cats.has(s.category) && (!presetMaster || presetMaster.categories.includes(s.category)));
+        const note = $('#f-service-note', root);
+        note.textContent = '';
+        if (state.serviceId && !list.some((s) => s.id === Number(state.serviceId))) {
+          note.textContent = t('no_service_in_branch');
+          state.serviceId = '';
+        }
+        $('#f-service', root).innerHTML = `<option value="">${t('choose')}</option>` + list.map((s) =>
+          `<option value="${s.id}" ${s.id === Number(state.serviceId) ? 'selected' : ''}>${esc(s.icon)} ${esc(loc(s, 'name'))} — ${fmtPrice(s.price)}</option>`).join('');
+      }
 
       function drawMasters() {
         const s = service();
-        const list = s ? masters.filter((m) => m.categories.includes(s.category)) : presetMaster ? [presetMaster] : [];
+        const list = s ? branchMasters().filter((m) => m.categories.includes(s.category)) : [];
         if (!list.some((m) => m.id === Number(state.masterId))) state.masterId = list.length === 1 ? list[0].id : '';
-        $('#f-masters', root).innerHTML = list.length
-          ? list.map((m) => `
+        $('#f-masters', root).innerHTML = !state.branchId
+          ? `<p class="muted small">${t('err_branch')}</p>`
+          : !s ? `<p class="muted small">${t('err_service')}</p>`
+          : list.length ? list.map((m) => `
             <button type="button" class="mp ${m.id === Number(state.masterId) ? 'active' : ''}" data-master="${m.id}">
-              <span class="avatar sm" style="--c:${esc(m.color)}">${esc(m.name.split(' ').map((p) => p[0]).join(''))}</span>
+              ${avatar(m, 'sm')}
               <span class="small"><b>${esc(m.name.split(' ')[0])}</b><br><span class="muted xsmall">${esc(loc(m, 'role'))}</span></span>
             </button>`).join('')
-          : `<p class="muted small">${t('err_service')}</p>`;
+          : `<p class="muted small">${t('no_masters_branch')}</p>`;
         $$('[data-master]', root).forEach((b) => b.addEventListener('click', () => {
           state.masterId = Number(b.dataset.master);
           state.time = '';
@@ -136,8 +166,10 @@ export async function render({ query }) {
       function drawSummary() {
         const s = service();
         const m = masters.find((x) => x.id === Number(state.masterId));
+        const b = branch();
         $('#f-summary', root).innerHTML = s ? `
           <div class="row between"><span>${esc(loc(s, 'name'))}</span><b>${fmtPrice(s.price)}</b></div>
+          ${b ? `<div class="muted small">📍 ${esc(loc(b, 'name'))}</div>` : ''}
           <div class="muted small">${m ? esc(m.name) + ' · ' : ''}${fmtDate(state.date)}${state.time ? ' · ' + state.time : ''} · ${s.duration} ${t('min')}</div>`
           : `<span class="muted small">${t('total')}: —</span>`;
       }
@@ -150,15 +182,25 @@ export async function render({ query }) {
         drawSlots();
       }
 
+      $$('[data-branch]', root).forEach((b) => b.addEventListener('click', () => {
+        state.branchId = Number(b.dataset.branch);
+        state.time = '';
+        $$('[data-branch]', root).forEach((x) => x.classList.toggle('active', x === b));
+        drawServices();
+        drawMasters();
+        drawSlots();
+      }));
       $('#f-service', root).addEventListener('change', (e) => {
         state.serviceId = e.target.value;
         state.time = '';
+        $('#f-service-note', root).textContent = '';
         drawMasters();
         drawSlots();
       });
       $$('[data-date]', root).forEach((b) => b.addEventListener('click', () => setDate(b.dataset.date)));
       $('#f-date', root).addEventListener('change', (e) => e.target.value && setDate(e.target.value));
 
+      drawServices();
       drawMasters();
       drawSlots();
 
@@ -166,7 +208,7 @@ export async function render({ query }) {
         e.preventDefault();
         const data = {
           name: $('#f-name', root).value, phone: $('#f-phone', root).value, comment: $('#f-comment', root).value,
-          serviceId: state.serviceId, masterId: state.masterId, date: state.date, time: state.time,
+          branchId: state.branchId, serviceId: state.serviceId, masterId: state.masterId, date: state.date, time: state.time,
         };
         if (!showErrors(form, validateBooking(data, today))) return;
         const phone = normalizePhone(data.phone);
@@ -175,8 +217,8 @@ export async function render({ query }) {
         btn.textContent = t('loading');
         try {
           await repo.createBooking({ ...data, phone });
-          setClient({ name: data.name.trim(), phone });
-          showSuccess(root, { ...data, phone }, service(), masters.find((m) => m.id === Number(state.masterId)));
+          setClient({ ...getClient(), name: data.name.trim(), phone, branchId: state.branchId });
+          showSuccess(root, { ...data, phone }, service(), masters.find((m) => m.id === Number(state.masterId)), branch());
         } catch (err) {
           toast(errorText(err), 'err');
           if (err.code === 'slot_taken') drawSlots();
@@ -188,10 +230,10 @@ export async function render({ query }) {
   };
 }
 
-function showSuccess(root, b, s, m) {
+function showSuccess(root, b, s, m, br) {
   // меняем адрес без перерисовки: кнопка «＋» снова откроет пустую форму, а обновление страницы покажет «Мои записи»
   history.replaceState(null, '', '#/bookings?new=1');
-  const msg = encodeURIComponent(`Саламатсызбы! ${b.name}, ${loc(s, 'name')}, ${b.date} ${b.time}, ${m.name}`);
+  const msg = encodeURIComponent(`Саламатсызбы! ${b.name}, ${loc(s, 'name')}, ${b.date} ${b.time}, ${m.name}${br ? ', ' + loc(br, 'name') : ''}`);
   root.innerHTML = `
     <div class="success">
       <div class="success-icon">✓</div>
@@ -200,6 +242,7 @@ function showSuccess(root, b, s, m) {
       <div class="card summary">
         <div class="row between"><span>${esc(loc(s, 'name'))}</span><b>${fmtPrice(s.price)}</b></div>
         <div class="small">${esc(m.name)}</div>
+        ${br ? `<div class="small">📍 ${esc(loc(br, 'name'))} — ${esc(loc(br, 'address'))}</div>` : ''}
         <div class="small"><b>${fmtDate(b.date)} · ${b.time}</b></div>
       </div>
       <button class="btn btn-light btn-block" id="ics">📅 ${t('add_calendar')}</button>
@@ -207,7 +250,8 @@ function showSuccess(root, b, s, m) {
       <a class="btn btn-primary btn-block" href="#/bookings">${t('my_bookings')}</a>
     </div>`;
   $('#ics', root).addEventListener('click', () => downloadIcs({
-    title: `GOSHA: ${loc(s, 'name')} (${m.name})`, date: b.date, time: b.time, duration: s.duration, location: t('address_val'),
+    title: `GOSHA: ${loc(s, 'name')} (${m.name})`, date: b.date, time: b.time, duration: s.duration,
+    location: br ? loc(br, 'address') : 'GOSHA',
   }));
   window.scrollTo(0, 0);
 }

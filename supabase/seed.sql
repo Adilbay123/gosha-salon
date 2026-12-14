@@ -1,6 +1,10 @@
--- Демо-данные салона GOSHA. Выполнить ПОСЛЕ schema.sql (SQL Editor → Run).
-truncate bookings, reviews restart identity;
-delete from services; delete from masters;
+-- Демо-данные салона GOSHA. Выполнить ПОСЛЕ schema.sql и migration_002.sql (SQL Editor → Run).
+truncate bookings, reviews, clients restart identity;
+delete from services; delete from masters; delete from branches;
+
+insert into branches (id, name_ky, name_ru, address_ky, address_ru, phone) values
+(1, 'GOSHA — Борбор', 'GOSHA — Центр', 'Бишкек ш., Чүй пр., 100', 'г. Бишкек, пр. Чуй, 100', '+996700119590'),
+(2, 'GOSHA — Асанбай', 'GOSHA — Асанбай', 'Бишкек ш., Асанбай мкр., 25', 'г. Бишкек, мкр. Асанбай, 25', '+996700119590');
 
 insert into services (id, category, name_ky, name_ru, desc_ky, desc_ru, icon, price, duration) values
 (1, 'hair', 'Аялдардын чачын кыркуу', 'Женская стрижка', 'Консультация, чач жуу, кыркуу жана жеңил жасалга.', 'Консультация, мытьё головы, стрижка и лёгкая укладка.', '✂️', 800, 60),
@@ -19,13 +23,13 @@ insert into services (id, category, name_ky, name_ru, desc_ky, desc_ru, icon, pr
 (14, 'face', 'Бетти тазалоо', 'Чистка лица', 'Комбинацияланган тазалоо жана маска.', 'Комбинированная чистка и маска.', '🧖‍♀️', 1800, 60),
 (15, 'face', 'Бетке кам көрүү', 'Уходовая процедура для лица', 'Нымдатуу, азыктандыруу жана массаж.', 'Увлажнение, питание и массаж лица.', '🌸', 2000, 60);
 
-insert into masters (id, name, role_ky, role_ru, experience, categories, color) values
-(1, 'Айгерим Садыкова', 'Стилист-чачтарач', 'Стилист-парикмахер', 7, array['hair'], '#E75480'),
-(2, 'Тимур Алиев', 'Барбер', 'Барбер', 4, array['hair'], '#8B1E3F'),
-(3, 'Бермет Асанова', 'Маникюр чебери', 'Мастер маникюра', 5, array['nails'], '#C9A227'),
-(4, 'Динара Токтогулова', 'Визажист', 'Визажист', 6, array['makeup','brows'], '#D9668F'),
-(5, 'Камила Исмаилова', 'Лэшмейкер, бровист', 'Лэшмейкер, бровист', 3, array['brows'], '#B04A6E'),
-(6, 'Элнура Жумабаева', 'Косметолог', 'Косметолог', 8, array['face'], '#A8576F');
+insert into masters (id, branch_id, name, role_ky, role_ru, experience, categories, color) values
+(1, 1, 'Айгерим Садыкова', 'Стилист-чачтарач', 'Стилист-парикмахер', 7, array['hair'], '#E75480'),
+(2, 2, 'Тимур Алиев', 'Барбер', 'Барбер', 4, array['hair'], '#8B1E3F'),
+(3, 1, 'Бермет Асанова', 'Маникюр чебери', 'Мастер маникюра', 5, array['nails'], '#C9A227'),
+(4, 1, 'Динара Токтогулова', 'Визажист', 'Визажист', 6, array['makeup','brows'], '#D9668F'),
+(5, 2, 'Камила Исмаилова', 'Лэшмейкер, бровист', 'Лэшмейкер, бровист', 3, array['brows'], '#B04A6E'),
+(6, 2, 'Элнура Жумабаева', 'Косметолог', 'Косметолог', 8, array['face'], '#A8576F');
 
 insert into reviews (master_id, client_name, rating, text, created_at) values
 (1, 'Нургуль', 5, 'Эң сонун кыркуу! Айгеримге чоң рахмат.', now() - interval '3 days'),
@@ -43,6 +47,7 @@ insert into reviews (master_id, client_name, rating, text, created_at) values
 
 select setval(pg_get_serial_sequence('services','id'), (select max(id) from services));
 select setval(pg_get_serial_sequence('masters','id'), (select max(id) from masters));
+select setval(pg_get_serial_sequence('branches','id'), (select max(id) from branches));
 
 -- Записи за 60 дней назад и 7 дней вперёд, без пересечений у мастера
 do $$
@@ -64,13 +69,18 @@ begin
           when d < 0 then case when r < 0.88 then 'done' else 'cancelled' end
           when d = 0 then case when r < 0.5 then 'done' else 'confirmed' end
           else case when r < 0.5 then 'pending' when r < 0.94 then 'confirmed' else 'cancelled' end end;
-        insert into bookings (client_name, phone, service_id, master_id, date, time, duration, price, status)
+        insert into bookings (client_name, phone, service_id, master_id, branch_id, date, time, duration, price, status)
         values (names[cl], '+996700' || lpad((100000 + (cl * 7919) % 900000)::text, 6, '0'),
-                s.id, m.id, current_date + d, make_time(cur / 60, cur % 60, 0), s.duration, s.price, st);
+                s.id, m.id, m.branch_id, current_date + d, make_time(cur / 60, cur % 60, 0), s.duration, s.price, st);
         cur := cur + s.duration + floor(random() * 3)::int * 30;
       end loop;
     end loop;
   end loop;
 end $$;
+
+-- Клиенты из демо-записей
+insert into clients (name, phone, created_at)
+select distinct on (phone) client_name, phone, (min(date) over (partition by phone))::timestamptz from bookings
+on conflict (phone) do nothing;
 
 select status, count(*) as bookings, sum(price) as total from bookings group by status order by status;

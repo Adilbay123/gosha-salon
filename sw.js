@@ -1,6 +1,6 @@
 // Service Worker: приложение открывается даже при плохом интернете.
 // Стратегия «сначала сеть»: всегда свежая версия, а без сети — из кэша.
-const CACHE = 'gosha-v1';
+const CACHE = 'gosha-v2';
 const SHELL = [
   '/', '/index.html', '/css/style.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
   '/js/app.js', '/js/config.js', '/js/i18n.js',
@@ -8,7 +8,7 @@ const SHELL = [
   '/js/logic/analytics.js', '/js/logic/dates.js', '/js/logic/slots.js', '/js/logic/validation.js',
   '/js/ui/helpers.js', '/js/ui/components.js',
   '/js/pages/home.js', '/js/pages/services.js', '/js/pages/serviceDetail.js', '/js/pages/masters.js',
-  '/js/pages/masterDetail.js', '/js/pages/booking.js', '/js/pages/myBookings.js', '/js/pages/profile.js', '/js/pages/admin.js',
+  '/js/pages/masterDetail.js', '/js/pages/booking.js', '/js/pages/myBookings.js', '/js/pages/profile.js', '/js/pages/admin.js', '/js/pages/welcome.js',
 ];
 
 self.addEventListener('install', (e) => {

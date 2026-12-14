@@ -49,22 +49,30 @@ export const SERVICES = [
   { id: 15, category: 'face', icon: '🌸', price: 2000, duration: 60,
     name_ky: 'Бетке кам көрүү', name_ru: 'Уходовая процедура для лица',
     desc_ky: 'Нымдатуу, азыктандыруу жана массаж.', desc_ru: 'Увлажнение, питание и массаж лица.' },
-].map((s) => ({ ...s, active: true }));
+].map((s) => ({ ...s, photo_url: '', active: true }));
+
+// Филиалы. Адреса — примеры: администратор меняет их в панели «Филиалдар».
+export const BRANCHES = [
+  { id: 1, name_ky: 'GOSHA — Борбор', name_ru: 'GOSHA — Центр',
+    address_ky: 'Бишкек ш., Чүй пр., 100', address_ru: 'г. Бишкек, пр. Чуй, 100', phone: '+996700119590' },
+  { id: 2, name_ky: 'GOSHA — Асанбай', name_ru: 'GOSHA — Асанбай',
+    address_ky: 'Бишкек ш., Асанбай мкр., 25', address_ru: 'г. Бишкек, мкр. Асанбай, 25', phone: '+996700119590' },
+].map((b) => ({ ...b, active: true }));
 
 export const MASTERS = [
-  { id: 1, name: 'Айгерим Садыкова', categories: ['hair'], experience: 7, color: '#E75480',
+  { id: 1, branch_id: 1, name: 'Айгерим Садыкова', categories: ['hair'], experience: 7, color: '#E75480',
     role_ky: 'Стилист-чачтарач', role_ru: 'Стилист-парикмахер' },
-  { id: 2, name: 'Тимур Алиев', categories: ['hair'], experience: 4, color: '#8B1E3F',
+  { id: 2, branch_id: 2, name: 'Тимур Алиев', categories: ['hair'], experience: 4, color: '#8B1E3F',
     role_ky: 'Барбер', role_ru: 'Барбер' },
-  { id: 3, name: 'Бермет Асанова', categories: ['nails'], experience: 5, color: '#C9A227',
+  { id: 3, branch_id: 1, name: 'Бермет Асанова', categories: ['nails'], experience: 5, color: '#C9A227',
     role_ky: 'Маникюр чебери', role_ru: 'Мастер маникюра' },
-  { id: 4, name: 'Динара Токтогулова', categories: ['makeup', 'brows'], experience: 6, color: '#D9668F',
+  { id: 4, branch_id: 1, name: 'Динара Токтогулова', categories: ['makeup', 'brows'], experience: 6, color: '#D9668F',
     role_ky: 'Визажист', role_ru: 'Визажист' },
-  { id: 5, name: 'Камила Исмаилова', categories: ['brows'], experience: 3, color: '#B04A6E',
+  { id: 5, branch_id: 2, name: 'Камила Исмаилова', categories: ['brows'], experience: 3, color: '#B04A6E',
     role_ky: 'Лэшмейкер, бровист', role_ru: 'Лэшмейкер, бровист' },
-  { id: 6, name: 'Элнура Жумабаева', categories: ['face'], experience: 8, color: '#A8576F',
+  { id: 6, branch_id: 2, name: 'Элнура Жумабаева', categories: ['face'], experience: 8, color: '#A8576F',
     role_ky: 'Косметолог', role_ru: 'Косметолог' },
-].map((m) => ({ ...m, active: true }));
+].map((m) => ({ ...m, photo_url: '', active: true }));
 
 export const REVIEWS = [
   { id: 1, master_id: 1, client_name: 'Нургуль', rating: 5, text: 'Эң сонун кыркуу! Айгеримге чоң рахмат.', daysAgo: 3 },
@@ -143,6 +151,7 @@ export function generateDemoBookings(today, seed = 2026) {
           phone: c.phone,
           service_id: s.id,
           master_id: m.id,
+          branch_id: m.branch_id,
           date,
           dayOffset: offset,
           time: toTime(cursor),

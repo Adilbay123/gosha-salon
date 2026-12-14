@@ -12,7 +12,7 @@ export async function render({ rerender }) {
   const client = getClient();
   if (!client.phone) return phoneForm(rerender);
 
-  const { services, masters } = await getCatalog();
+  const { services, masters, branches } = await getCatalog();
   const all = await repo.getMyBookings(client.phone);
   const today = toDateStr();
   const byKey = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
@@ -23,13 +23,14 @@ export async function render({ rerender }) {
   const card = (b, actions) => {
     const s = services.find((x) => x.id === Number(b.service_id)) || {};
     const m = masters.find((x) => x.id === Number(b.master_id)) || { name: '—' };
+    const br = branches.find((x) => x.id === Number(b.branch_id ?? m.branch_id));
     return `
       <div class="card booking" data-id="${esc(b.id)}">
         <div class="row between">
           <b>${esc(s.icon || '')} ${esc(loc(s, 'name'))}</b>
           ${statusBadge(b.status)}
         </div>
-        <div class="small">${esc(m.name)}</div>
+        <div class="small">${esc(m.name)}${br ? ` · <span class="muted">📍 ${esc(loc(br, 'name'))}</span>` : ''}</div>
         <div class="row between small">
           <span>📅 ${fmtDate(b.date)} · <b>${b.time}</b></span>
           <b>${fmtPrice(b.price)}</b>
@@ -65,6 +66,7 @@ export async function render({ rerender }) {
         const b = all.find((x) => String(x.id) === btn.closest('.booking').dataset.id);
         const s = services.find((x) => x.id === Number(b.service_id));
         const m = masters.find((x) => x.id === Number(b.master_id));
+        const br = branches.find((x) => x.id === Number(b.branch_id ?? m?.branch_id));
         if (btn.dataset.act === 'cancel') {
           if (!(await confirmDialog(t('confirm_cancel')))) return;
           try {
@@ -74,7 +76,7 @@ export async function render({ rerender }) {
           } catch (err) { toast(errorText(err), 'err'); }
         }
         if (btn.dataset.act === 'ics') {
-          downloadIcs({ title: `GOSHA: ${loc(s, 'name')} (${m?.name})`, date: b.date, time: b.time, duration: b.duration, location: t('address_val') });
+          downloadIcs({ title: `GOSHA: ${loc(s, 'name')} (${m?.name})`, date: b.date, time: b.time, duration: b.duration, location: br ? loc(br, 'address') : 'GOSHA' });
         }
         if (btn.dataset.act === 'move') rescheduleModal(b, client.phone, rerender);
       }));

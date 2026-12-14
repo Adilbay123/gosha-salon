@@ -307,3 +307,39 @@ a.card { display: block; }
   .cat-grid { grid-template-columns: repeat(3, 1fr); }
   .slots { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ============ v1.1: вход, филиалы, фото ============ */
+body.no-nav .bottom-nav { display: none; }
+body.no-nav .content { padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
+.welcome { display: flex; flex-direction: column; gap: 14px; }
+.welcome-hero { text-align: center; padding-top: 34px; }
+.welcome-hero .logo-big { font-size: 3rem; }
+.hello { font-weight: 800; color: var(--primary-dark); margin-bottom: 4px; }
+.seg-big { background: var(--card); box-shadow: var(--shadow); padding: 4px; }
+.seg-big button { flex: 1; padding: 12px 6px; font-size: .95rem; white-space: nowrap; }
+.seg-big button.active { background: var(--primary); color: #fff; }
+.seg.center-x { align-self: center; }
+form[hidden] { display: none !important; }
+
+.branch-pick { display: grid; gap: 8px; }
+.bp { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1.5px solid var(--line); background: var(--bg-2); border-radius: 14px; padding: 10px 12px; cursor: pointer; }
+.bp.active { border-color: var(--primary); background: #FFE9F0; box-shadow: 0 0 0 2px rgba(231, 84, 128, .25); }
+.branch-tag { color: var(--wine); font-weight: 700; }
+.branch-card { display: flex; flex-direction: column; gap: 6px; }
+
+.avatar.has-photo { padding: 0; overflow: hidden; background: var(--c, var(--primary)); }
+.avatar.has-photo img, .service-icon.has-photo img, .detail-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.service-icon.has-photo { overflow: hidden; padding: 0; }
+.detail-photo { width: 100%; height: 200px; border-radius: 20px; overflow: hidden; margin: -8px 0 12px; }
+
+.photo-row { display: flex; align-items: center; gap: 12px; }
+.photo-preview { width: 84px; height: 84px; border-radius: 18px; background: var(--bg); display: grid; place-items: center; font-size: 1.8rem; overflow: hidden; flex-shrink: 0; border: 1.5px dashed var(--line); }
+.photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+.photo-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.file-btn { cursor: pointer; }
+
+.tabs-scroll { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; }
+.tabs-scroll::-webkit-scrollbar { display: none; }
+.tabs-scroll .tab { flex: 0 0 auto; padding: 8px 14px; }
+.kpis.one { grid-template-columns: 1fr; }
+.small-kpi { font-size: 1.1rem; }

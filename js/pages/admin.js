@@ -3,21 +3,25 @@ import { t, loc, fmtPrice, fmtDate, fmtDateShort } from '../i18n.js';
 import { repo, resetCatalog } from '../data/repository.js';
 import { computeAnalytics } from '../logic/analytics.js';
 import { toDateStr } from '../logic/dates.js';
-import { CATEGORIES, STATUSES, validateService, validateMaster, formatPhone } from '../logic/validation.js';
-import { $, $$, esc, toast, errorText, openModal, confirmDialog, showErrors, avatar } from '../ui/helpers.js';
+import { CATEGORIES, STATUSES, validateService, validateMaster, validateBranch, formatPhone, normalizePhone } from '../logic/validation.js';
+import { $, $$, esc, toast, errorText, openModal, confirmDialog, showErrors, avatar, serviceThumb, resizeImage, setRole, getClient } from '../ui/helpers.js';
 import { pageHeader, statusBadge, CAT_ICONS } from '../ui/components.js';
 
-const ui = { tab: 'analytics', period: '30', date: undefined, status: 'all' };
+const ui = { tab: 'analytics', period: '30', date: undefined, status: 'all', branch: 'all', q: '' };
 let charts = [];
 
 export async function render({ rerender }) {
-  if (!(await repo.isAdmin())) return loginView(rerender);
+  if (!(await repo.isAdmin())) {
+    setRole('');
+    return { html: '<div class="loader"><div class="spinner"></div></div>', mount() { location.replace('#/welcome?as=admin'); } };
+  }
 
-  const [bookings, services, masters] = await Promise.all([
+  const [bookings, services, masters, branches, clients] = await Promise.all([
     repo.getAllBookings(), repo.getServices({ all: true }), repo.getMasters({ all: true }),
+    repo.getBranches({ all: true }), repo.getClients(),
   ]);
-  const data = { bookings, services, masters };
-  const tabs = ['analytics', 'bookings', 'services', 'masters'];
+  const data = { bookings, services, masters, branches, clients };
+  const tabs = ['analytics', 'bookings', 'services', 'masters', 'branches', 'clients'];
 
   return {
     html: `
@@ -26,7 +30,7 @@ export async function render({ rerender }) {
       <h1>${t('admin_panel')}</h1>
       <button class="btn btn-sm btn-ghost" id="logout">${t('logout')}</button>
     </div>
-    <div class="tabs">
+    <div class="tabs tabs-scroll">
       ${tabs.map((x) => `<button class="tab ${ui.tab === x ? 'active' : ''}" data-tab="${x}">${t('tab_' + x)}</button>`).join('')}
     </div>
     <div id="tab-body"></div>`,
@@ -36,7 +40,7 @@ export async function render({ rerender }) {
       const draw = () => {
         charts.forEach((c) => c.destroy());
         charts = [];
-        const views = { analytics: analyticsTab, bookings: bookingsTab, services: servicesTab, masters: mastersTab };
+        const views = { analytics: analyticsTab, bookings: bookingsTab, services: servicesTab, masters: mastersTab, branches: branchesTab, clients: clientsTab };
         views[ui.tab](body, data, rerender);
       };
       $$('[data-tab]', root).forEach((b) => b.addEventListener('click', () => {
@@ -44,41 +48,33 @@ export async function render({ rerender }) {
         $$('[data-tab]', root).forEach((x) => x.classList.toggle('active', x === b));
         draw();
       }));
-      $('#logout', root).addEventListener('click', async () => { await repo.signOut(); rerender(); });
+      $('#logout', root).addEventListener('click', async () => {
+        await repo.signOut().catch(() => {});
+        setRole('');
+        location.hash = getClient().phone ? '#/profile' : '#/welcome';
+      });
       draw();
     },
   };
 }
 
-// ---------------- Вход ----------------
-function loginView(rerender) {
-  const local = repo.mode === 'local';
-  return {
-    html: `
-      ${pageHeader(t('admin_panel'))}
-      <form class="card form" id="login-form" novalidate>
-        <h3>🔐 ${t('admin_login')}</h3>
-        ${local ? '' : `<div class="field"><label for="a-email">${t('email')}</label><input id="a-email" type="email" autocomplete="username"></div>`}
-        <div class="field" data-field="password"><label for="a-pass">${t('password')}</label><input id="a-pass" type="password" autocomplete="current-password"></div>
-        ${local ? `<p class="muted xsmall">${t('demo_password_hint')}</p>` : ''}
-        <button class="btn btn-primary btn-block">${t('login')}</button>
-      </form>`,
-    mount(root) {
-      const form = $('#login-form', root);
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const btn = form.querySelector('button');
-        btn.disabled = true;
-        try {
-          await repo.signIn($('#a-email', root)?.value.trim() || '', $('#a-pass', root).value);
-          rerender();
-        } catch (err) {
-          showErrors(form, { password: err.code === 'login' ? 'login_error' : 'err_network' });
-          btn.disabled = false;
-        }
-      });
-    },
-  };
+// ---------------- Фильтр по филиалу ----------------
+const bookingBranch = (b, masters) => Number(b.branch_id ?? masters.find((m) => m.id === Number(b.master_id))?.branch_id);
+const filterBranch = (list, masters) => (ui.branch === 'all' ? list : list.filter((b) => bookingBranch(b, masters) === ui.branch));
+
+function branchChips(branches) {
+  if (branches.filter((b) => b.active).length < 2) return '';
+  return `<div class="chips">
+    <button class="chip ${ui.branch === 'all' ? 'active' : ''}" data-fbr="all">${t('all_branches')}</button>
+    ${branches.filter((b) => b.active).map((b) => `<button class="chip ${ui.branch === b.id ? 'active' : ''}" data-fbr="${b.id}">📍 ${esc(loc(b, 'name'))}</button>`).join('')}
+  </div>`;
+}
+function bindBranchChips(body, redraw) {
+  $$('[data-fbr]', body).forEach((b) => b.addEventListener('click', () => {
+    ui.branch = b.dataset.fbr === 'all' ? 'all' : Number(b.dataset.fbr);
+    charts.forEach((c) => c.destroy()); charts = [];
+    redraw();
+  }));
 }
 
 // ---------------- Аналитика ----------------
@@ -100,13 +96,16 @@ async function loadChart() {
   return C;
 }
 
-async function analyticsTab(body, { bookings, services, masters }) {
+async function analyticsTab(body, d) {
+  const { services, masters, branches } = d;
+  const bookings = filterBranch(d.bookings, masters);
   const today = toDateStr();
   const a = computeAnalytics(bookings, ui.period, today);
   const sName = (id) => { const s = services.find((x) => x.id === Number(id)); return s ? loc(s, 'name') : '—'; };
   const mName = (id) => masters.find((x) => x.id === Number(id))?.name.split(' ')[0] || '—';
 
   body.innerHTML = `
+    ${branchChips(branches)}
     <div class="chips">
       ${['today', '7', '30', 'all'].map((p) => `<button class="chip ${ui.period === p ? 'active' : ''}" data-period="${p}">${t('period_' + p)}</button>`).join('')}
     </div>
@@ -131,8 +130,9 @@ async function analyticsTab(body, { bookings, services, masters }) {
   $$('[data-period]', body).forEach((b) => b.addEventListener('click', () => {
     ui.period = b.dataset.period;
     charts.forEach((c) => c.destroy()); charts = [];
-    analyticsTab(body, { bookings, services, masters });
+    analyticsTab(body, d);
   }));
+  bindBranchChips(body, () => analyticsTab(body, d));
 
   let Chart;
   try { Chart = await loadChart(); } catch { toast(t('err_network'), 'err'); return; }
@@ -173,13 +173,15 @@ const kpi = (icon, label, value, cls = '') => `
   <div class="kpi ${cls}"><div class="kpi-label">${icon} ${esc(label)}</div><div class="kpi-val">${esc(value)}</div></div>`;
 
 // ---------------- Записи ----------------
-function bookingsTab(body, { bookings, services, masters }) {
+function bookingsTab(body, d) {
+  const { bookings, services, masters, branches } = d;
   if (ui.date === undefined) ui.date = toDateStr();
-  const list = bookings
+  const list = filterBranch(bookings, masters)
     .filter((b) => (!ui.date || b.date === ui.date) && (ui.status === 'all' || b.status === ui.status))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 
   body.innerHTML = `
+    ${branchChips(branches)}
     <div class="row gap filters">
       <input type="date" id="b-date" value="${ui.date}" aria-label="${t('date')}">
       <select id="b-status" aria-label="${t('filter_status')}">
@@ -197,7 +199,7 @@ function bookingsTab(body, { bookings, services, masters }) {
         <div class="card booking admin-booking">
           <div class="row between"><b>${b.time}${ui.date ? '' : ' · ' + fmtDateShort(b.date)}</b>${statusBadge(b.status)}</div>
           <div>${esc(s.icon || '')} ${esc(loc(s, 'name'))} — <b>${fmtPrice(b.price)}</b></div>
-          <div class="small muted">✂️ ${esc(m.name)}</div>
+          <div class="small muted">✂️ ${esc(m.name)}${(() => { const br = branches.find((x) => x.id === bookingBranch(b, masters)); return br ? ' · 📍 ' + esc(loc(br, 'name')) : ''; })()}</div>
           <div class="small">👤 ${esc(b.client_name)} · <a href="tel:${esc(b.phone)}">${esc(formatPhone(b.phone))}</a></div>
           ${b.comment ? `<div class="small muted">💬 ${esc(b.comment)}</div>` : ''}
           <select class="status-select" data-id="${esc(b.id)}" aria-label="${t('filter_status')}">
@@ -207,7 +209,8 @@ function bookingsTab(body, { bookings, services, masters }) {
       }).join('') || `<p class="muted">${t('no_bookings')}</p>`}
     </div>`;
 
-  const redraw = () => bookingsTab(body, { bookings, services, masters });
+  const redraw = () => bookingsTab(body, d);
+  bindBranchChips(body, redraw);
   $('#b-date', body).addEventListener('change', (e) => { ui.date = e.target.value; redraw(); });
   $('#b-status', body).addEventListener('change', (e) => { ui.status = e.target.value; redraw(); });
   $('#b-alldates', body).addEventListener('change', (e) => { ui.date = e.target.checked ? '' : toDateStr(); redraw(); });
@@ -229,7 +232,7 @@ function servicesTab(body, data, rerender) {
     <div class="list">
       ${list.map((s) => `
         <div class="card row gap">
-          <div class="service-icon">${esc(s.icon)}</div>
+          ${serviceThumb(s)}
           <div class="grow"><b>${esc(loc(s, 'name'))}</b><div class="small muted">${t('cat_' + s.category)} · ${s.duration} ${t('min')} · ${fmtPrice(s.price)}</div></div>
           <button class="icon-btn" data-edit="${s.id}" aria-label="${t('edit')}">✏️</button>
           <button class="icon-btn" data-del="${s.id}" aria-label="${t('delete')}">🗑️</button>
@@ -259,12 +262,16 @@ function serviceForm(s, rerender) {
           <select name="duration">${[30, 60, 90, 120, 150, 180, 240].map((d) => `<option value="${d}" ${Number(s.duration) === d ? 'selected' : ''}>${d} ${t('min')}</option>`).join('')}</select></div>
         <div class="field" style="width:70px"><label>${t('icon')}</label><input name="icon" maxlength="4" value="${esc(s.icon || '✨')}"></div>
       </div>
+      ${photoField(s.photo_url)}
       <div class="row gap"><button type="button" class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary">${t('save')}</button></div>
     </form>`);
   const form = $('form', el);
+  bindPhotoField(form, 'services');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (form.dataset.uploading) return;
     const v = Object.fromEntries(new FormData(form));
+    delete v.photo_file;
     const data = { ...v, price: Number(v.price), duration: Number(v.duration), id: s.id };
     if (!showErrors(form, validateService(data))) return;
     try { await repo.saveService(data); resetCatalog(); close(); toast(t('saved_ok')); rerender(); } catch (err) { toast(errorText(err), 'err'); }
@@ -280,24 +287,28 @@ function mastersTab(body, data, rerender) {
       ${list.map((m) => `
         <div class="card row gap">
           ${avatar(m)}
-          <div class="grow"><b>${esc(m.name)}</b><div class="small muted">${esc(loc(m, 'role'))} · ${m.categories.map((c) => CAT_ICONS[c]).join(' ')}</div></div>
+          <div class="grow"><b>${esc(m.name)}</b><div class="small muted">${esc(loc(m, 'role'))} · ${m.categories.map((c) => CAT_ICONS[c]).join(' ')}</div>
+            <div class="xsmall branch-tag">📍 ${esc(loc(data.branches.find((b) => b.id === Number(m.branch_id)), 'name') || '—')}</div></div>
           <button class="icon-btn" data-edit="${m.id}" aria-label="${t('edit')}">✏️</button>
           <button class="icon-btn" data-del="${m.id}" aria-label="${t('delete')}">🗑️</button>
         </div>`).join('')}
     </div>`;
-  $('#add', body).addEventListener('click', () => masterForm({ categories: [], color: '#E75480' }, rerender));
-  $$('[data-edit]', body).forEach((b) => b.addEventListener('click', () => masterForm(list.find((m) => m.id === Number(b.dataset.edit)), rerender)));
+  const brs = data.branches.filter((b) => b.active);
+  $('#add', body).addEventListener('click', () => masterForm({ categories: [], color: '#E75480', branch_id: ui.branch === 'all' ? brs[0]?.id : ui.branch }, brs, rerender));
+  $$('[data-edit]', body).forEach((b) => b.addEventListener('click', () => masterForm(list.find((m) => m.id === Number(b.dataset.edit)), brs, rerender)));
   $$('[data-del]', body).forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmDialog(t('confirm_delete')))) return;
     try { await repo.deleteMaster(b.dataset.del); resetCatalog(); toast(t('deleted_ok')); rerender(); } catch (err) { toast(errorText(err), 'err'); }
   }));
 }
 
-function masterForm(m, rerender) {
+function masterForm(m, branches, rerender) {
   const { el, close } = openModal(`
     <h3>${t('master_form')}</h3>
     <form class="form" novalidate>
       <div class="field" data-field="name"><label>${t('full_name')}</label><input name="name" value="${esc(m.name)}"></div>
+      <div class="field" data-field="branch_id"><label>${t('branch')}</label>
+        <select name="branch_id"><option value="">${t('choose')}</option>${branches.map((b) => `<option value="${b.id}" ${Number(m.branch_id) === b.id ? 'selected' : ''}>${esc(loc(b, 'name'))}</option>`).join('')}</select></div>
       <div class="field" data-field="role_ky"><label>${t('role_ky')}</label><input name="role_ky" value="${esc(m.role_ky)}"></div>
       <div class="field" data-field="role_ru"><label>${t('role_ru')}</label><input name="role_ru" value="${esc(m.role_ru)}"></div>
       <div class="row gap">
@@ -307,17 +318,155 @@ function masterForm(m, rerender) {
       <div class="field" data-field="categories"><label>${t('categories')}</label>
         <div class="check-grid">${CATEGORIES.map((c) => `<label class="check"><input type="checkbox" name="cat" value="${c}" ${m.categories.includes(c) ? 'checked' : ''}> ${CAT_ICONS[c]} ${t('cat_' + c)}</label>`).join('')}</div>
       </div>
+      ${photoField(m.photo_url)}
+      <div class="row gap"><button type="button" class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary">${t('save')}</button></div>
+    </form>`);
+  const form = $('form', el);
+  bindPhotoField(form, 'masters');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (form.dataset.uploading) return;
+    const fd = new FormData(form);
+    const data = {
+      id: m.id, name: fd.get('name').trim(), role_ky: fd.get('role_ky'), role_ru: fd.get('role_ru'),
+      experience: Number(fd.get('experience')), color: fd.get('color'), categories: fd.getAll('cat'),
+      branch_id: fd.get('branch_id') ? Number(fd.get('branch_id')) : null, photo_url: fd.get('photo_url') || '',
+    };
+    if (!showErrors(form, validateMaster(data))) return;
+    try { await repo.saveMaster(data); resetCatalog(); close(); toast(t('saved_ok')); rerender(); } catch (err) { toast(errorText(err), 'err'); }
+  });
+}
+
+// ---------------- Фото (услуги и мастера) ----------------
+function photoField(url = '') {
+  return `
+    <div class="field photo-field">
+      <label>${t('photo')}</label>
+      <div class="photo-row">
+        <div class="photo-preview">${url ? `<img src="${esc(url)}" alt="">` : '📷'}</div>
+        <div class="photo-actions">
+          <label class="btn btn-sm btn-light file-btn">⬆️ <span data-photo-label>${url ? t('change_photo') : t('upload_photo')}</span>
+            <input type="file" name="photo_file" accept="image/*" hidden></label>
+          <button type="button" class="btn btn-sm btn-danger-ghost" data-photo-remove ${url ? '' : 'hidden'}>${t('remove_photo')}</button>
+        </div>
+      </div>
+      <input type="hidden" name="photo_url" value="${esc(url)}">
+    </div>`;
+}
+
+function bindPhotoField(form, folder) {
+  const input = $('input[type=file]', form);
+  const hidden = $('input[name=photo_url]', form);
+  const preview = $('.photo-preview', form);
+  const removeBtn = $('[data-photo-remove]', form);
+  const label = $('[data-photo-label]', form);
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file) return;
+    form.dataset.uploading = '1';
+    preview.innerHTML = '<div class="spinner sm"></div>';
+    label.textContent = t('uploading');
+    try {
+      const blob = await resizeImage(file, 800);
+      const url = await repo.uploadPhoto(blob, folder);
+      hidden.value = url;
+      preview.innerHTML = `<img src="${esc(url)}" alt="">`;
+      removeBtn.hidden = false;
+      label.textContent = t('change_photo');
+    } catch (err) {
+      console.error(err);
+      toast(t('photo_error'), 'err');
+      preview.innerHTML = hidden.value ? `<img src="${esc(hidden.value)}" alt="">` : '📷';
+      label.textContent = hidden.value ? t('change_photo') : t('upload_photo');
+    } finally {
+      delete form.dataset.uploading;
+      input.value = '';
+    }
+  });
+  removeBtn.addEventListener('click', () => {
+    hidden.value = '';
+    preview.innerHTML = '📷';
+    removeBtn.hidden = true;
+    label.textContent = t('upload_photo');
+  });
+}
+
+// ---------------- Филиалы (CRUD) ----------------
+function branchesTab(body, data, rerender) {
+  const list = data.branches.filter((b) => b.active);
+  body.innerHTML = `
+    <button class="btn btn-primary btn-block" id="add">＋ ${t('add')}</button>
+    <div class="list">
+      ${list.map((b) => {
+        const cnt = data.masters.filter((m) => m.active && Number(m.branch_id) === b.id).length;
+        return `
+        <div class="card row gap">
+          <div class="service-icon">📍</div>
+          <div class="grow"><b>${esc(loc(b, 'name'))}</b>
+            <div class="small muted">${esc(loc(b, 'address'))}</div>
+            <div class="xsmall muted">${b.phone ? esc(formatPhone(b.phone)) + ' · ' : ''}👩‍🎨 ${cnt}</div></div>
+          <button class="icon-btn" data-edit="${b.id}" aria-label="${t('edit')}">✏️</button>
+          <button class="icon-btn" data-del="${b.id}" aria-label="${t('delete')}">🗑️</button>
+        </div>`;
+      }).join('')}
+    </div>`;
+  $('#add', body).addEventListener('click', () => branchForm({}, rerender));
+  $$('[data-edit]', body).forEach((b) => b.addEventListener('click', () => branchForm(list.find((x) => x.id === Number(b.dataset.edit)), rerender)));
+  $$('[data-del]', body).forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmDialog(t('confirm_delete')))) return;
+    try { await repo.deleteBranch(b.dataset.del); resetCatalog(); toast(t('deleted_ok')); rerender(); } catch (err) { toast(errorText(err), 'err'); }
+  }));
+}
+
+function branchForm(b, rerender) {
+  const { el, close } = openModal(`
+    <h3>${t('branch_form')}</h3>
+    <form class="form" novalidate>
+      <div class="field" data-field="name_ky"><label>${t('name_ky')}</label><input name="name_ky" value="${esc(b.name_ky)}"></div>
+      <div class="field" data-field="name_ru"><label>${t('name_ru')}</label><input name="name_ru" value="${esc(b.name_ru)}"></div>
+      <div class="field" data-field="address_ky"><label>${t('address_ky')}</label><input name="address_ky" value="${esc(b.address_ky)}"></div>
+      <div class="field" data-field="address_ru"><label>${t('address_ru')}</label><input name="address_ru" value="${esc(b.address_ru)}"></div>
+      <div class="field" data-field="phone"><label>${t('phone')}</label><input name="phone" type="tel" inputmode="tel" placeholder="${t('phone_ph')}" value="${esc(b.phone ? formatPhone(b.phone) : '')}"></div>
       <div class="row gap"><button type="button" class="btn btn-ghost" data-close>${t('cancel')}</button><button class="btn btn-primary">${t('save')}</button></div>
     </form>`);
   const form = $('form', el);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fd = new FormData(form);
-    const data = {
-      id: m.id, name: fd.get('name').trim(), role_ky: fd.get('role_ky'), role_ru: fd.get('role_ru'),
-      experience: Number(fd.get('experience')), color: fd.get('color'), categories: fd.getAll('cat'),
-    };
-    if (!showErrors(form, validateMaster(data))) return;
-    try { await repo.saveMaster(data); resetCatalog(); close(); toast(t('saved_ok')); rerender(); } catch (err) { toast(errorText(err), 'err'); }
+    const v = Object.fromEntries(new FormData(form));
+    if (!showErrors(form, validateBranch(v))) return;
+    const data = { ...v, phone: v.phone ? normalizePhone(v.phone) : '', id: b.id };
+    try { await repo.saveBranch(data); resetCatalog(); close(); toast(t('saved_ok')); rerender(); } catch (err) { toast(errorText(err), 'err'); }
   });
+}
+
+// ---------------- Клиенты ----------------
+function clientsTab(body, { clients, bookings }) {
+  const stats = new Map();
+  bookings.forEach((b) => {
+    const st = stats.get(b.phone) || { visits: 0, last: '' };
+    if (b.status === 'done') { st.visits += 1; if (b.date > st.last) st.last = b.date; }
+    stats.set(b.phone, st);
+  });
+  const draw = () => {
+    const q = ui.q.trim().toLowerCase();
+    const digits = q.replace(/\D/g, '');
+    const list = clients.filter((c) => !q || c.name.toLowerCase().includes(q) || (digits && c.phone.includes(digits)));
+    $('#c-list', body).innerHTML = list.slice(0, 300).map((c) => {
+      const st = stats.get(c.phone) || { visits: 0, last: '' };
+      return `
+        <div class="card row gap">
+          <div class="avatar sm" style="--c:#E75480">${esc(c.name.slice(0, 1).toUpperCase())}</div>
+          <div class="grow"><b>${esc(c.name)}</b>
+            <div class="small"><a href="tel:${esc(c.phone)}">${esc(formatPhone(c.phone))}</a></div>
+            <div class="xsmall muted">${t('registered')}: ${esc(String(c.created_at).slice(0, 10))}${st.last ? ' · ' + t('last_visit') + ': ' + esc(st.last) : ''}</div></div>
+          <div class="center"><div class="kpi-val small-kpi">${st.visits}</div><div class="xsmall muted">${t('visits')}</div></div>
+        </div>`;
+    }).join('') || `<p class="muted">${t('nothing_found')}</p>`;
+  };
+  body.innerHTML = `
+    <div class="kpis one">${kpi('👥', t('clients_total'), clients.length, 'accent')}</div>
+    <div class="search"><span aria-hidden="true">🔍</span><input type="search" id="c-q" placeholder="${t('search_client')}" value="${esc(ui.q)}"></div>
+    <div class="list" id="c-list"></div>`;
+  $('#c-q', body).addEventListener('input', (e) => { ui.q = e.target.value; draw(); });
+  draw();
 }

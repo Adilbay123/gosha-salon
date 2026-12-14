@@ -1,10 +1,10 @@
 // Репозиторий демо-режима: данные в localStorage телефона.
 // Повторяет все правила серверных функций Supabase, чтобы поведение было одинаковым.
-import { SERVICES, MASTERS, REVIEWS, generateDemoBookings } from './seed.js';
+import { SERVICES, MASTERS, REVIEWS, BRANCHES, generateDemoBookings } from './seed.js';
 import { toDateStr, addDays } from '../logic/dates.js';
 import { isSlotFree } from '../logic/slots.js';
 
-const KEY = 'gosha_db_v1';
+const KEY = 'gosha_db_v2';
 const ADMIN_KEY = 'gosha_demo_admin';
 const DEMO_PASSWORD = 'admin'; // только для демо-режима без базы
 
@@ -16,11 +16,18 @@ function load() {
     if (raw) return JSON.parse(raw);
   } catch { /* повреждённые данные — создадим заново */ }
   const today = toDateStr();
+  const bookings = generateDemoBookings(today).map(({ dayOffset, ...b }) => b);
+  const clients = [];
+  bookings.forEach((b) => {
+    if (!clients.some((c) => c.phone === b.phone)) clients.push({ id: clients.length + 1, name: b.client_name, phone: b.phone, created_at: b.date });
+  });
   const db = {
+    branches: BRANCHES,
+    clients,
     services: SERVICES,
     masters: MASTERS,
     reviews: REVIEWS.map(({ daysAgo, ...r }) => ({ ...r, created_at: addDays(today, -daysAgo) })),
-    bookings: generateDemoBookings(today).map(({ dayOffset, ...b }) => b),
+    bookings,
   };
   save(db);
   return db;
@@ -41,6 +48,19 @@ export const localRepo = {
     const db = load();
     return all ? db.services : db.services.filter((s) => s.active);
   },
+  async getBranches({ all = false } = {}) {
+    const db = load();
+    return all ? db.branches : db.branches.filter((b) => b.active);
+  },
+
+  async registerClient(name, phone) {
+    const db = load();
+    const c = db.clients.find((x) => x.phone === phone);
+    if (c) c.name = name.trim();
+    else db.clients.push({ id: db.clients.length + 1, name: name.trim(), phone, created_at: toDateStr() });
+    save(db);
+  },
+
   async getMasters({ all = false } = {}) {
     const db = load();
     return all ? db.masters : db.masters.filter((m) => m.active);
@@ -69,7 +89,7 @@ export const localRepo = {
     if (!m || !m.categories.includes(s.category)) fail('invalid_master');
     if (!isSlotFree(busyOf(db, masterId, date), time, s.duration)) fail('slot_taken');
     const booking = {
-      id: uid(), client_name: name.trim(), phone, service_id: s.id, master_id: m.id, date, time,
+      id: uid(), client_name: name.trim(), phone, service_id: s.id, master_id: m.id, branch_id: m.branch_id, date, time,
       duration: s.duration, price: s.price, status: 'pending', comment: comment || '', created_at: new Date().toISOString(),
     };
     db.bookings.push(booking);
@@ -133,6 +153,29 @@ export const localRepo = {
     else db.masters.push({ ...data, id: Math.max(0, ...db.masters.map((x) => x.id)) + 1, active: true });
     save(db);
   },
+  async saveBranch(b) {
+    const db = load();
+    if (b.id) Object.assign(db.branches.find((x) => x.id === Number(b.id)), b, { id: Number(b.id) });
+    else db.branches.push({ ...b, id: Math.max(0, ...db.branches.map((x) => x.id)) + 1, active: true });
+    save(db);
+  },
+  async deleteBranch(id) {
+    const db = load();
+    db.branches.find((x) => x.id === Number(id)).active = false;
+    save(db);
+  },
+  async getClients() { return load().clients; },
+
+  /** В демо-режиме фото хранится прямо в данных (уменьшенное, в формате data URL) */
+  async uploadPhoto(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  },
+
   async deleteMaster(id) {
     const db = load();
     db.masters.find((x) => x.id === Number(id)).active = false;

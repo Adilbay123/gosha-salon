@@ -1,6 +1,6 @@
 // Точка входа: маршрутизация (навигация между экранами) и общий каркас
 import { t, getLang, setLang, onLangChange } from './i18n.js';
-import { bindFavs, closeAllModals, $$, esc } from './ui/helpers.js';
+import { bindFavs, closeAllModals, $$, esc, getClient, getRole } from './ui/helpers.js';
 import * as home from './pages/home.js';
 import * as services from './pages/services.js';
 import * as serviceDetail from './pages/serviceDetail.js';
@@ -10,6 +10,7 @@ import * as booking from './pages/booking.js';
 import * as myBookings from './pages/myBookings.js';
 import * as profile from './pages/profile.js';
 import * as admin from './pages/admin.js';
+import * as welcome from './pages/welcome.js';
 
 const routes = [
   { path: /^\/$/, page: home, nav: 'home' },
@@ -20,7 +21,8 @@ const routes = [
   { path: /^\/book$/, page: booking, nav: 'bookings' },
   { path: /^\/bookings$/, page: myBookings, nav: 'bookings' },
   { path: /^\/profile$/, page: profile, nav: 'profile' },
-  { path: /^\/admin$/, page: admin, nav: 'profile' },
+  { path: /^\/admin$/, page: admin, nav: 'admin' },
+  { path: /^\/welcome$/, page: welcome, nav: 'welcome' },
 ];
 
 const app = document.getElementById('app');
@@ -30,8 +32,15 @@ async function router() {
   const hash = location.hash.slice(1) || '/';
   const [path, qs] = hash.split('?');
   const query = Object.fromEntries(new URLSearchParams(qs || ''));
+  // Без входа доступны только экран входа и админ-панель (она сама просит войти)
+  const signedIn = Boolean(getClient().phone) || getRole() === 'admin';
+  if (!signedIn && path !== '/welcome' && path !== '/admin') {
+    location.replace('#/welcome');
+    return;
+  }
   const route = routes.find((r) => r.path.test(path));
   const id = ++renderId;
+  document.body.classList.toggle('no-nav', route?.nav === 'welcome' || (route?.nav === 'admin' && !getClient().phone));
   closeAllModals();
 
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === route?.nav));
