@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GOSHA — сулуулук салону</title>
+  <meta name="claude:search" content="Мобильное приложение салона красоты GOSHA на кыргызском и русском: каталог услуг, мастера с отзывами, онлайн-запись со свободным временем, мои записи и бонусы. Розовая тема, нижняя навигация как у приложения. Есть панель администратора с аналитикой выручки и графиками.">
+  <meta name="description" content="GOSHA сулуулук салону: онлайн жазылуу, кызматтар жана чеберлер. Салон красоты GOSHA — онлайн-запись.">
+  <meta name="theme-color" content="#FFE4EC">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="GOSHA">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap&subset=cyrillic,cyrillic-ext" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top-bar">
+    <a href="#/" class="logo" aria-label="GOSHA">GOSHA</a>
+    <div class="top-actions">
+      <div class="lang-switch" role="group" aria-label="Тил / Язык">
+        <button data-setlang="ky">КЫР</button>
+        <button data-setlang="ru">РУС</button>
+      </div>
+      <a href="#/profile" class="profile-btn" data-nav="profile" aria-label="Профиль">👤</a>
+    </div>
+  </header>
+
+  <main id="app" class="content"></main>
+
+  <nav class="bottom-nav">
+    <a href="#/" data-nav="home"><span class="ni">🏠</span><span data-i18n="nav_home"></span></a>
+    <a href="#/services" data-nav="services"><span class="ni">💅</span><span data-i18n="nav_services"></span></a>
+    <a href="#/book" class="nav-cta" aria-label="book"><span class="ni">＋</span></a>
+    <a href="#/masters" data-nav="masters"><span class="ni">👩‍🎨</span><span data-i18n="nav_masters"></span></a>
+    <a href="#/bookings" data-nav="bookings"><span class="ni">📅</span><span data-i18n="nav_bookings"></span></a>
+  </nav>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

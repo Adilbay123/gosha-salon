@@ -1,0 +1,12 @@
+{
+  "name": "gosha-salon",
+  "version": "1.0.0",
+  "description": "GOSHA — мобильное веб-приложение салона красоты (PWA)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "npx serve .",
+    "test": "node --test tests/*.test.js",
+    "seed": "node scripts/make-seed.mjs"
+  }
+}
